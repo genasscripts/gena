@@ -1,0 +1,645 @@
+-- Р вЂ”Р В°РЎвЂ°Р С‘РЎвЂљР В° Р С•РЎвЂљ Р С—Р С•Р Р†РЎвЂљР С•РЎР‚Р Р…Р С•Р в„– Р В·Р В°Р С–РЎР‚РЎС“Р В·Р С”Р С‘
+if getgenv().GenkahubLoaded then
+    warn('РІС™  GenkaHubРіРѓР‡РівЂљвЂљРіРѓвЂ РёВµВ·РµвЂ№вЂўРіРѓвЂ”РіРѓВ¦РіРѓвЂћРіРѓС•РіРѓв„ўРїСРѓ')
+    return
+end
+getgenv().GenkaHubLoaded = true
+
+-- Р РЋР ВµРЎР‚Р Р†Р С‘РЎРѓРЎвЂ№
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+local SoundService = game:GetService("SoundService")
+local Debris = game:GetService("Debris")
+local TeleportService = game:GetService("TeleportService")
+local Stats = game:GetService("Stats")
+
+-- Р ВР С–РЎР‚Р С•Р С”
+local player = Players.LocalPlayer
+
+-- Р С™Р С•Р Р…РЎвЂћР С‘Р С–РЎС“РЎР‚Р В°РЎвЂ Р С‘РЎРЏ
+local CONFIG = {
+	MAIN_COLOR = Color3.fromRGB(150, 100, 255),
+	DEFAULT_WALK_SPEED = 16,
+	DEFAULT_JUMP_POWER = 50,
+	VALID_TARGET_ROLES = { "Sheriff", "Hero", "Innocent" },
+	TOGGLE_SPACING = 52,
+	BUTTON_HEIGHT = 48,
+	SPACING = 8
+}
+
+-- Р вЂњР В»Р С•Р В±Р В°Р В»РЎРЉР Р…РЎвЂ№Р Вµ РЎРѓР С•РЎРѓРЎвЂљР С•РЎРЏР Р…Р С‘РЎРЏ
+local STATES = {
+	AutoFarm = {
+		Enabled = false,
+		Farming = false,
+		BagFull = false,
+		Resetting = false,
+		StartPosition = nil
+	},
+	KillAll = {
+		Enabled = false,
+		AttackDelay = 0.5
+	},
+	Movement = {
+		SpeedWalk = { Enabled = false, Value = CONFIG.DEFAULT_WALK_SPEED },
+		JumpPower = { Enabled = false, Value = CONFIG.DEFAULT_JUMP_POWER }
+	},
+	ShootMurderer = {
+		ButtonData = nil,
+		Position = nil
+	},
+	FakeBombJump = {
+		ButtonData = nil,
+		Position = nil
+	},
+	GrabGun = {
+		ButtonData = nil,
+		Position = nil
+	},
+	GUIVisible = true,
+	Performance = {
+		Enabled = false,
+		Overlay = nil,
+		Position = nil
+	},
+	AntiFling = {
+		Enabled = false,
+		Connections = nil
+	},
+	MuteRadio = {
+		Enabled = false
+	}
+}
+
+-- Р РЋРЎвЂљР В°РЎвЂљР С‘РЎРѓРЎвЂљР С‘Р С”Р В° РЎвЂћР В°РЎР‚Р СР В°
+local FARMING_STATS = {
+	CoinsCollected = 0,
+	StartTime = 0,
+	IsRunning = false
+}
+
+-- RemoteEvents Р С”РЎРЊРЎв‚¬
+local REMOTE_EVENTS = {
+	CoinCollected = nil,
+	RoundStart = nil,
+	RoundEnd = nil
+}
+
+-- Р вЂњРЎР‚Р В°Р Т‘Р С‘Р ВµР Р…РЎвЂљРЎвЂ№ Р Т‘Р В»РЎРЏ Р С•Р В±Р Р†Р С•Р Т‘Р С”Р С‘
+local STROKE_GRADIENT = {
+	Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, CONFIG.MAIN_COLOR),
+		ColorSequenceKeypoint.new(0.3, CONFIG.MAIN_COLOR),
+		ColorSequenceKeypoint.new(0.7, CONFIG.MAIN_COLOR),
+		ColorSequenceKeypoint.new(1, CONFIG.MAIN_COLOR)
+	}),
+	Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.2, 0),
+		NumberSequenceKeypoint.new(0.5, 0.5),
+		NumberSequenceKeypoint.new(0.8, 0.8),
+		NumberSequenceKeypoint.new(1, 1)
+	})
+}
+
+-- UI РЎРЊР В»Р ВµР СР ВµР Р…РЎвЂљРЎвЂ№
+local UI_ELEMENTS = {
+	ScreenGui = nil,
+	OpenCloseGui = nil,
+	MainFrame = nil,
+	TabButtonsContainer = nil,
+	ContentFrame = nil,
+	Tabs = {},
+	ToggleCallbacks = {},
+	ToggleStates = {}
+}
+
+-- Р С›РЎвЂЎР ВµРЎР‚Р ВµР Т‘РЎРЉ РЎС“Р Р†Р ВµР Т‘Р С•Р СР В»Р ВµР Р…Р С‘Р в„–
+local ActiveNotifications = {}
+local NOTIFICATION_HEIGHT = 85
+
+-- Р Р€РЎвЂљР С‘Р В»Р С‘РЎвЂљР В°РЎР‚Р Р…РЎвЂ№Р Вµ РЎвЂћРЎС“Р Р…Р С”РЎвЂ Р С‘Р С‘
+local UTILS = {}
+
+function UTILS.playClickSound()
+	local sound = Instance.new("Sound")
+	sound.SoundId = "rbxassetid://138656262630730"
+	sound.Volume = 0.7
+	sound.Parent = SoundService
+	sound:Play()
+	Debris:AddItem(sound, 2)
+end
+
+function UTILS.showNotification(title, message, duration)
+    duration = duration or 5
+    
+    local sound = Instance.new("Sound")
+    sound.SoundId = "rbxassetid://106553517979212"
+    sound.Volume = 0.5
+    sound.Parent = SoundService
+    sound:Play()
+    Debris:AddItem(sound, 3)
+    
+    if not UI_ELEMENTS.ScreenGui then
+        UI_ELEMENTS.ScreenGui = UTILS.createInstance("ScreenGui", CoreGui, {
+            Name = "MM2GUI",
+            ZIndexBehavior = Enum.ZIndexBehavior.Global,
+            ResetOnSpawn = false,
+            DisplayOrder = 100
+        })
+    end
+    
+    local function updateNotificationStack()
+        for i, frame in ipairs(ActiveNotifications) do
+            if frame and frame.Parent then
+                local targetY = -105 - ((#ActiveNotifications - i) * NOTIFICATION_HEIGHT)
+                
+                TweenService:Create(frame, TweenInfo.new(0.4, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+                    Position = UDim2.new(1, -300, 1, targetY)
+                }):Play()
+            end
+        end
+    end
+    
+    local function removeNotification(notificationFrame)
+        local index = table.find(ActiveNotifications, notificationFrame)
+        if index then
+            table.remove(ActiveNotifications, index)
+            
+            notificationFrame:TweenPosition(
+                UDim2.new(1, 300, notificationFrame.Position.Y.Scale, notificationFrame.Position.Y.Offset), 
+                "In", 
+                "Quad", 
+                0.4, 
+                true, 
+                function()
+                    notificationFrame:Destroy()
+                    updateNotificationStack()
+                end
+            )
+        end
+    end
+    
+    if #ActiveNotifications >= 5 then
+        local oldestNotification = ActiveNotifications[1]
+        if oldestNotification then
+            removeNotification(oldestNotification)
+            task.wait(0.1)
+        end
+    end
+    
+    local notificationFrame = UTILS.createWithStaticStroke("Frame", UI_ELEMENTS.ScreenGui, {
+        Name = "Notification",
+        Size = UDim2.new(0, 280, 0, 75),
+        Position = UDim2.new(1, 20, 1, -105),
+        BackgroundColor3 = Color3.fromRGB(25, 15, 35),
+        BackgroundTransparency = 0.1,
+        ZIndex = 100,
+        ClipsDescendants = true
+    })
+    UTILS.createInstance("UICorner", notificationFrame, {CornerRadius = UDim.new(0, 10)})
+    
+    local titleLabel = UTILS.createInstance("TextLabel", notificationFrame, {
+        Text = title,
+        Size = UDim2.new(1, -40, 0, 22),
+        Position = UDim2.new(0, 10, 0, 6),
+        BackgroundTransparency = 1,
+        TextColor3 = CONFIG.MAIN_COLOR,
+        TextSize = 15,
+        Font = Enum.Font.GothamBold,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 101
+    })
+
+    local msgLabel = UTILS.createInstance("TextLabel", notificationFrame, {
+        Text = message,
+        Size = UDim2.new(1, -40, 0, 28),
+        Position = UDim2.new(0, 10, 0, 28),
+        BackgroundTransparency = 1,
+        TextColor3 = Color3.fromRGB(245, 235, 255),
+        TextSize = 13,
+        Font = Enum.Font.Gotham,
+        TextWrapped = true,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextYAlignment = Enum.TextYAlignment.Top,
+        RichText = true,
+        ZIndex = 101
+    })
+
+    local progressContainer = UTILS.createInstance("Frame", notificationFrame, {
+        Name = "ProgressContainer",
+        Size = UDim2.new(1, -70, 0, 3),
+        Position = UDim2.new(0, 10, 1, -10),
+        BackgroundColor3 = Color3.fromRGB(40, 30, 55),
+        BackgroundTransparency = 0.3,
+        BorderSizePixel = 0,
+        ZIndex = 102
+    })
+    UTILS.createInstance("UICorner", progressContainer, {CornerRadius = UDim.new(1, 0)})
+
+    local progressBar = UTILS.createInstance("Frame", progressContainer, {
+        Name = "ProgressBar",
+        Size = UDim2.new(1, 0, 1, 0),
+        Position = UDim2.new(0, 0, 0, 0),
+        BackgroundColor3 = CONFIG.MAIN_COLOR,
+        BorderSizePixel = 0,
+        ZIndex = 103
+    })
+    UTILS.createInstance("UICorner", progressBar, {CornerRadius = UDim.new(1, 0)})
+
+    local timeText = UTILS.createInstance("TextLabel", notificationFrame, {
+        Name = "TimeText",
+        Size = UDim2.new(0, 40, 0, 14),
+        Position = UDim2.new(1, -50, 1, -20),
+        BackgroundTransparency = 1,
+        Text = tostring(duration) .. "s",
+        TextColor3 = Color3.fromRGB(200, 200, 200),
+        TextSize = 11,
+        Font = Enum.Font.GothamBold,
+        TextXAlignment = Enum.TextXAlignment.Right,
+        ZIndex = 102
+    })
+
+    local closeButton = UTILS.createInstance("TextButton", notificationFrame, {
+        Name = "CloseButton",
+        Size = UDim2.new(0, 24, 0, 24),
+        Position = UDim2.new(1, -28, 0, 6),
+        BackgroundColor3 = Color3.fromRGB(60, 40, 80),
+        BackgroundTransparency = 0.3,
+        Text = "Р“вЂ”",
+        TextColor3 = Color3.fromRGB(220, 220, 220),
+        TextSize = 18,
+        Font = Enum.Font.GothamBold,
+        ZIndex = 105,
+        AutoButtonColor = false
+    })
+    
+    UTILS.createInstance("UICorner", closeButton, {CornerRadius = UDim.new(1, 0)})
+    
+    closeButton.MouseEnter:Connect(function()
+        closeButton.BackgroundColor3 = Color3.fromRGB(80, 60, 100)
+        closeButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    end)
+    
+    closeButton.MouseLeave:Connect(function()
+        closeButton.BackgroundColor3 = Color3.fromRGB(60, 40, 80)
+        closeButton.TextColor3 = Color3.fromRGB(220, 220, 220)
+    end)
+    
+    closeButton.MouseButton1Click:Connect(function()
+        UTILS.playClickSound()
+        removeNotification(notificationFrame)
+    end)
+
+    table.insert(ActiveNotifications, notificationFrame)
+    updateNotificationStack()
+    
+    local startTime = tick()
+    local progressConnection
+    local textUpdateConnection
+    
+    progressConnection = RunService.Heartbeat:Connect(function()
+        if not notificationFrame or not notificationFrame.Parent then
+            if progressConnection then progressConnection:Disconnect() end
+            return
+        end
+        
+        local elapsed = tick() - startTime
+        local remaining = math.max(0, duration - elapsed)
+        local progress = remaining / duration
+        
+        progressBar.Size = UDim2.new(progress, 0, 1, 0)
+        
+        if progress < 0.3 then
+            local pulse = math.sin(tick() * 8) * 0.3 + 0.7
+            progressBar.BackgroundColor3 = Color3.fromRGB(
+                CONFIG.MAIN_COLOR.R * 255 * pulse,
+                CONFIG.MAIN_COLOR.G * 255 * pulse,
+                CONFIG.MAIN_COLOR.B * 255 * pulse
+            )
+        else
+            progressBar.BackgroundColor3 = CONFIG.MAIN_COLOR
+        end
+    end)
+    
+    textUpdateConnection = RunService.Heartbeat:Connect(function()
+        if not notificationFrame or not notificationFrame.Parent then
+            if textUpdateConnection then textUpdateConnection:Disconnect() end
+            return
+        end
+        
+        local elapsed = tick() - startTime
+        local remaining = math.max(0, duration - elapsed)
+        timeText.Text = math.ceil(remaining) .. "s"
+    end)
+    
+    task.delay(duration, function()
+        if notificationFrame and notificationFrame.Parent then
+            removeNotification(notificationFrame)
+        end
+        
+        if progressConnection then
+            progressConnection:Disconnect()
+        end
+        if textUpdateConnection then
+            textUpdateConnection:Disconnect()
+        end
+    end)
+    
+    return notificationFrame
+end
+
+function UTILS.createInstance(className, parent, properties)
+	local obj = Instance.new(className, parent)
+	for prop, value in pairs(properties) do
+		obj[prop] = value
+	end
+	return obj
+end
+
+function UTILS.safeDestroy(obj)
+	if obj and obj.Parent then
+		obj:Destroy()
+	end
+end
+
+function UTILS.secondsToMinutes(seconds)
+	if seconds == -1 then return "" end
+	local minutes = math.floor(seconds / 60)
+	local remainingSeconds = seconds % 60
+	return string.format("%dm %ds", minutes, remainingSeconds)
+end
+
+function UTILS.getHRP()
+	if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+		return player.Character.HumanoidRootPart
+	end
+	return nil
+end
+
+function UTILS.addSpacer(parent, positionY, height)
+	return UTILS.createInstance("Frame", parent, {
+		Name = "Spacer",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, height),
+		Position = UDim2.new(0, 0, 0, positionY)
+	})
+end
+
+function UTILS.updateCanvasSize(scrollingFrame, contentFrame)
+	if not scrollingFrame or not contentFrame or not scrollingFrame:IsA("ScrollingFrame") then
+		return
+	end
+	
+	local totalHeight = 0
+	for _, child in ipairs(contentFrame:GetChildren()) do
+		if child:IsA("GuiObject") then
+			totalHeight = totalHeight + child.AbsoluteSize.Y
+		end
+	end
+	
+	scrollingFrame.CanvasSize = UDim2.new(0, 0, 0, totalHeight + 100)
+	contentFrame.Size = UDim2.new(1, 0, 0, totalHeight + 80)
+end
+
+function UTILS.updateTabButtonsContainerSize(container)
+	local totalHeight = 0
+	for _, child in ipairs(container:GetChildren()) do
+		if child:IsA("GuiObject") then
+			totalHeight = totalHeight + child.AbsoluteSize.Y + 8
+		end
+	end
+	
+	container.CanvasSize = UDim2.new(0, 0, 0, totalHeight)
+end
+
+function UTILS.joinAnotherServer()
+	local TeleportService = game:GetService("TeleportService")
+	
+	local success, result = pcall(function()
+		local reservedServer = TeleportService:ReserveServer(game.PlaceId)
+		if reservedServer then
+			TeleportService:TeleportToPrivateServer(game.PlaceId, reservedServer, {player})
+		else
+			TeleportService:Teleport(game.PlaceId, player)
+		end
+	end)
+	
+	if not success then
+		pcall(function()
+			TeleportService:Teleport(game.PlaceId, player)
+		end)
+	end
+end
+
+function UTILS.rejoinServer()
+	local TeleportService = game:GetService("TeleportService")
+	local currentJobId = game.JobId
+	
+	pcall(function()
+		TeleportService:TeleportToPlaceInstance(game.PlaceId, currentJobId, player)
+	end)
+end
+
+function UTILS.createStaticStroke(frame)
+	local stroke = UTILS.createInstance("UIStroke", frame, {
+		Thickness = 2,
+		Color = Color3.fromRGB(255, 255, 255),
+		Transparency = 0,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	})
+	
+	local gradient = UTILS.createInstance("UIGradient", stroke, {
+		Color = STROKE_GRADIENT.Color,
+		Transparency = STROKE_GRADIENT.Transparency,
+		Rotation = 0
+	})
+	
+	return stroke
+end
+
+function UTILS.createWithStaticStroke(className, parent, properties)
+	local obj = UTILS.createInstance(className, parent, properties)
+	if className == "Frame" or className == "TextButton" or className == "ScrollingFrame" then
+		UTILS.createStaticStroke(obj)
+	end
+	return obj
+end
+
+-- ESP Р С‘ Highlight РЎРѓР С‘РЎРѓРЎвЂљР ВµР СР В°
+local ESP_SYSTEM = {}
+
+ESP_SYSTEM.ESP_STATES = {
+	ESPName = false,
+	MurdererName = true,
+	SheriffName = true,
+	HeroName = true,
+	InnocentName = true
+}
+
+ESP_SYSTEM.ESP_HIGHLIGHT_STATES = {
+	ESPHighlight = false,
+	ESPHighlightMurderer = true,
+	ESPHighlightSheriff = true,
+	ESPHighlightHero = true,
+	ESPHighlightInnocent = true
+}
+
+-- ESP Line РЎРѓР С•РЎРѓРЎвЂљР С•РЎРЏР Р…Р С‘РЎРЏ (Р С•Р В±Р Р…Р С•Р Р†Р В»Р ВµР Р…Р Р…Р В°РЎРЏ Р В»Р С•Р С–Р С‘Р С”Р В°)
+ESP_SYSTEM.ESP_LINE_STATES = {
+    ESPLine = false,           -- Р С–Р В»Р В°Р Р†Р Р…РЎвЂ№Р в„– Р Р†Р С”Р В»РЎР‹РЎвЂЎР В°РЎвЂљР ВµР В»РЎРЉ Р В»Р С‘Р Р…Р С‘Р в„–
+    MurdererLine = true,       -- Р В»Р С‘Р Р…Р С‘Р С‘ Р Т‘Р В»РЎРЏ РЎС“Р В±Р С‘Р в„–РЎвЂ РЎвЂ№
+    SheriffLine = true,        -- Р В»Р С‘Р Р…Р С‘Р С‘ Р Т‘Р В»РЎРЏ РЎв‚¬Р ВµРЎР‚Р С‘РЎвЂћР В°
+    HeroLine = true,           -- Р В»Р С‘Р Р…Р С‘Р С‘ Р Т‘Р В»РЎРЏ Р С–Р ВµРЎР‚Р С•РЎРЏ
+    InnocentLine = true,       -- Р В»Р С‘Р Р…Р С‘Р С‘ Р Т‘Р В»РЎРЏ Р Р…Р ВµР Р†Р С‘Р Р…Р Р…РЎвЂ№РЎвЂ¦
+    LineThickness = 1.4,       -- РЎвЂљР С•Р В»РЎвЂ°Р С‘Р Р…Р В° Р В»Р С‘Р Р…Р С‘Р С‘
+    LineTransparency = 1       -- Р С—РЎР‚Р С•Р В·РЎР‚Р В°РЎвЂЎР Р…Р С•РЎРѓРЎвЂљРЎРЉ Р В»Р С‘Р Р…Р С‘Р С‘ (1 = Р Р†Р С‘Р Т‘Р С‘Р СР С•, 0 = Р Р…Р Вµ Р Р†Р С‘Р Т‘Р С‘Р СР С•)
+}
+
+ESP_SYSTEM.ROLE_COLORS = {
+	Murderer = Color3.fromRGB(255, 0, 0),
+	Sheriff = Color3.fromRGB(0, 0, 255),
+	Hero = Color3.fromRGB(255, 255, 0),
+	Innocent = Color3.fromRGB(0, 255, 0)
+}
+
+ESP_SYSTEM.billboards = {}
+ESP_SYSTEM.currentRoles = {}
+ESP_SYSTEM.Camera = workspace.CurrentCamera
+ESP_SYSTEM.LineDrawings = {}
+
+ESP_SYSTEM.MIN_DISTANCE = 5
+ESP_SYSTEM.MAX_DISTANCE = 100
+ESP_SYSTEM.MIN_SIZE = UDim2.new(0, 50, 0, 12)
+ESP_SYSTEM.MAX_SIZE = UDim2.new(0, 200, 0, 50)
+ESP_SYSTEM.MIN_TEXT_SIZE = 8
+ESP_SYSTEM.MAX_TEXT_SIZE = 18
+
+local cachedRolesData = {}
+local lastRoleUpdate = 0
+local UPDATE_INTERVAL = 0.5
+local lineConnections = {} -- Р вЂќР В»РЎРЏ РЎвЂ¦РЎР‚Р В°Р Р…Р ВµР Р…Р С‘РЎРЏ РЎРѓР С•Р ВµР Т‘Р С‘Р Р…Р ВµР Р…Р С‘Р в„– Р В»Р С‘Р Р…Р С‘Р в„–
+
+function ESP_SYSTEM.IsPlayerOnScreen(targetPlayer)
+    if not ESP_SYSTEM.Camera then return true end
+    
+    local character = targetPlayer.Character
+    if not character then return false end
+    
+    local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
+    if not humanoidRootPart then return false end
+    
+    local screenPoint, onScreen = ESP_SYSTEM.Camera:WorldToViewportPoint(humanoidRootPart.Position)
+    
+    if onScreen then
+        local viewportSize = ESP_SYSTEM.Camera.ViewportSize
+        if screenPoint.X >= -50 and screenPoint.X <= viewportSize.X + 50 and
+           screenPoint.Y >= -50 and screenPoint.Y <= viewportSize.Y + 50 then
+            return true
+        end
+    end
+    
+    return false
+end
+
+function ESP_SYSTEM.IsPlayerVisible(targetPlayer)
+    if not ESP_SYSTEM.IsPlayerOnScreen(targetPlayer) then
+        return false
+    end
+    return true
+end
+
+function ESP_SYSTEM.GetRolesData()
+	local currentTime = tick()
+	if currentTime - lastRoleUpdate < UPDATE_INTERVAL then
+		return cachedRolesData
+	end
+	
+	local success, rolesData = pcall(function()
+		local getPlayerData = ReplicatedStorage:FindFirstChild("GetPlayerData", true)
+		if getPlayerData and getPlayerData:IsA("RemoteFunction") then
+			return getPlayerData:InvokeServer()
+		end
+		return {}
+	end)
+	
+	if success and rolesData then
+		cachedRolesData = rolesData
+		lastRoleUpdate = currentTime
+	end
+	
+	return cachedRolesData
+end
+
+function ESP_SYSTEM.IsAlive(targetPlayer, rolesData)
+	if not rolesData then return false end
+	
+	local playerData = rolesData[targetPlayer.Name]
+	return playerData and not playerData.Killed and not playerData.Dead
+end
+
+function ESP_SYSTEM.getPlayerRole(targetPlayer, rolesData)
+	if not rolesData then return nil, false end
+	
+	local playerData = rolesData[targetPlayer.Name]
+	if not playerData then return nil, false end
+	
+	return playerData.Role, ESP_SYSTEM.IsAlive(targetPlayer, rolesData)
+end
+
+function ESP_SYSTEM.GetPlayerColorByRole(role, isAlive)
+	if not isAlive then
+		return Color3.fromRGB(150, 150, 150)
+	end
+	
+	if role == "Murderer" then
+		return Color3.fromRGB(255, 0, 0)
+	elseif role == "Sheriff" then
+		return Color3.fromRGB(0, 0, 255)
+	elseif role == "Hero" then
+		return Color3.fromRGB(255, 255, 0)
+	elseif role == "Innocent" then
+		return Color3.fromRGB(0, 255, 0)
+	else
+		return Color3.fromRGB(255, 255, 255)
+	end
+end
+
+-- Р В¤РЎС“Р Р…Р С”РЎвЂ Р С‘РЎРЏ Р С—РЎР‚Р С•Р Р†Р ВµРЎР‚Р С”Р С‘, Р Р…РЎС“Р В¶Р Р…Р С• Р В»Р С‘ Р С—Р С•Р С”Р В°Р В·РЎвЂ№Р Р†Р В°РЎвЂљРЎРЉ Р В»Р С‘Р Р…Р С‘РЎР‹ Р Т‘Р В»РЎРЏ Р Т‘Р В°Р Р…Р Р…Р С•Р в„– РЎР‚Р С•Р В»Р С‘
+function ESP_SYSTEM.ShouldShowLineForRole(role)
+	if not ESP_SYSTEM.ESP_LINE_STATES.ESPLine then
+		return false
+	end
+	
+	if role == "Murderer" and ESP_SYSTEM.ESP_LINE_STATES.MurdererLine then
+		return true
+	elseif role == "Sheriff" and ESP_SYSTEM.ESP_LINE_STATES.SheriffLine then
+		return true
+	elseif role == "Hero" and ESP_SYSTEM.ESP_LINE_STATES.HeroLine then
+		return true
+	elseif role == "Innocent" and ESP_SYSTEM.ESP_LINE_STATES.InnocentLine then
+		return true
+	end
+	return false
+end
+
+-- Р РЋР С•Р В·Р Т‘Р В°Р Р…Р С‘Р Вµ Р В»Р С‘Р Р…Р С‘Р С‘ Р Т‘Р В»РЎРЏ РЎР‚Р С‘РЎРѓР С•Р Р†Р В°Р Р…Р С‘РЎРЏ
+function ESP_SYSTEM.CreateLineDrawing()
+    local line = Drawing.new("Line")
+    line.Visible = false
+    line.From = Vector2.new(0, 0)
+    line.To = Vector2.new(1, 1)
+    line.Color = Color3.fromRGB(0, 255, 50)
+    line.Thickness = ESP_SYSTEM.ESP_LINE_STATES.LineThickness
+    line.Transparency = ESP_SYSTEM.ESP_LINE_STATES.LineTransparency
+    return line
+end
+
+-- Р СџР С•Р В»РЎС“РЎвЂЎР С‘РЎвЂљРЎРЉ Р В»Р С‘Р Р…Р С‘РЎР‹ Р Т‘Р В»РЎРЏ Р С‘Р С–РЎР‚Р С•Р С”Р В°
+function ESP_SYSTEM.GetLineForPlayer(playerName)
+    local drawing = ESP_SYSTEM.LineDrawings[playerName]
+    if no
